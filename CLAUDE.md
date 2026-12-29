@@ -1,25 +1,15 @@
-# ORST Finanças — contexto do projeto
+# CLAUDE.md
 
-PWA de finanças pessoais em um único `index.html` (HTML + CSS + JS puro, sem build), com Firebase Auth + Firestore.
-Separado do ORST Hub (`brunahorsthb-wq/orst-hub`), sem o Planner. Publicado pelo GitHub Pages (branch `main`, raiz):
-https://brunahorsthb-wq.github.io/orst-financas/
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-## Arquivos
-- `index.html` — app inteiro: Hub (logo ORST + card Gestão de Finanças), Finanças, Assistente (IA local), Perfil, Admin
-- `firebase-config.js` — config do Firebase (`window.FB_CONFIG`); não sobrescrever com valores `COLE_AQUI`
-- `sw.js` — service worker; trocar a versão de `CACHE` a cada atualização
-- `manifest.json`, `icon-192.png`, `icon-512.png`
-- `firestore.rules` — regras (dados em `users/{uid}/{colecao}`; `role` só o admin altera)
+Leia primeiro o `CONTEXTO.md` e, no `orst-docs`, o `PADROES.md`. Fale com a Bruna em português simples.
 
-## Padrões a manter
-- Visual atual: navy `#0d2d4f`, nude `#f5f0e8`, warm `#c4a882`, Cormorant Garamond + DM Sans
-- Textos no JS sem acento ou com escapes `\uXXXX`
-- Não mudar os cálculos de lançamentos, metas, visão anual e gráficos
-- Coleções: lancamentos, parceladas, metas-fin, contas, apagar, receber, investimentos, ativos, passivos, categorias, bancos-custom
-- 47 categorias padrão em `CATS_PADRAO`; cada usuário cria as suas (coleção `categorias`)
-- Banner de instalação PWA: Android (prompt nativo ou instruções) e iPhone (instruções)
-- Senhas de login/cadastro com botão de olho (`togglePw`)
-
-## Validação antes de subir
-- Extrair cada `<script>` inline e rodar `node --check`
-- Testar no celular (Android e iPhone) após publicar
+- **Um arquivo só:** `financas.html` (HTML e JavaScript puro, sem build). Login, `DB`, janelas, datas e visual vêm do `orst-base.js` e
+  `orst-base.css`, que ficam no `orst-hub`. Não copie esses arquivos para cá.
+- **Testar no PC:** com as pastas dos repositórios lado a lado, abrir `ABRIR TESTE.bat` do `orst-hub`.
+- **Publicar:** push aqui não publica na hora. O workflow "Site unificado ORST" do `orst-hub` busca o ramo `teste` ou `main`.
+  O oficial confere de hora em hora; o teste precisa de push no `teste` do Hub ou "Run workflow" nesse ramo.
+  `main` só depois do "pode publicar" da Bruna.
+- **`DB` não lança erro:** `save` devolve `null`, `update` e `delete` devolvem `false`, `getAll` devolve `[]`. Confira antes de avisar sucesso.
+- **Coleção nova:** incluir em `COLS_HUB` no `orst-backup.js` do Hub, senão fica fora do backup. Nunca renomear nem apagar coleção.
+- O Assistente (`sis-ia`) está escondido nos menus e abre em `financas.html#ia`. Outras âncoras: `#novo` e `#f-<tela>`.
