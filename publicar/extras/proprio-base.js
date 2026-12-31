@@ -4,6 +4,9 @@ var FIN = { pend: 0, falhou: false, sinc: 'orst_fin_sinc', limpar: 'orst_fin_lim
 FIN.ler = function (k) { try { return localStorage.getItem(k); } catch (e) { return null; } };
 FIN.gravar = function (k, v) { try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, v); } catch (e) {} };
 
+// Hoje pelo relógio do aparelho. A base usa o horário mundial, que depois das 21h já é amanhã
+hojeStr = hoje.getFullYear() + '-' + String(hoje.getMonth() + 1).padStart(2, '0') + '-' + String(hoje.getDate()).padStart(2, '0');
+
 // ---------- Cópia dos dados no aparelho ----------
 // Se a saída anterior não conseguiu apagar a cópia (outra aba aberta), apaga agora, antes de usar
 (function () {

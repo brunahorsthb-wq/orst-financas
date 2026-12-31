@@ -1,7 +1,9 @@
 /* ORST Finanças (endereço próprio) — Lançamentos por forma de pagamento e total da fatura do cartão.
  * Substitui a renderLanc() do financas.html. O dia de fechamento fica em users/{uid}/cartoes {nome, chave, fecha}. */
 var cartoes = [];
-var LANC = { abertos: {}, grupos: [], modo: FIN.ler('orst_fin_lanc_modo') === 'data' ? 'data' : 'forma' };
+var LANC = { abertos: {}, grupos: [], sel: '', modo: FIN.ler('orst_fin_lanc_modo') || 'forma' };
+LANC.MODOS = { forma: 'Forma', cat: 'Categoria', sit: 'Situação', valor: 'Valor', data: 'Data' };
+if (!LANC.MODOS[LANC.modo]) LANC.modo = 'forma';
 LANC.chave = function (s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase(); };
 LANC.NOMES = { credito: 'Crédito', debito: 'Débito', transferencia: 'Transferência', '': 'Sem forma' };
 LANC.nomeForma = function (f) { var k = LANC.chave(f); return LANC.NOMES[k] || String(f).trim(); };
@@ -73,52 +75,63 @@ renderLanc = function () {
 
   $('lanc-modo').style.display = cartao ? 'none' : '';
   document.querySelectorAll('#lanc-modo [data-modo]').forEach(function (b) { b.setAttribute('aria-pressed', String(b.dataset.modo === LANC.modo)); });
-  var t = LANC.soma(filt);
-  // Com faturas na lista os períodos se misturam: o total geral só aparece na lista por data ou na busca
-  $('lanc-cnt').innerHTML = cartao ? '' : LANC.qtd(filt.length) + (porForma && !busca ? '' : ' <span class="lanc-e">+ ' + fmtCent(t.e) + '</span> <span class="lanc-s">− ' + fmtCent(t.s) + '</span>');
+  LANC.resumo(busca ? base : base.filter(function (l) { return LANC.iso(l).slice(0, 7) === noMes; }), busca ? 'Todos os meses da busca' : MESES[mes] + ' de ' + ano);
+  $('lanc-cnt').textContent = LANC.qtd(filt.length) + (cartao ? '' : '. Clique numa linha para ver as opções.');
 
-  var nada = '<div class="lanc-g"><div class="lanc-vazio">Nenhum lançamento.</div></div>', linhas = function (L, comForma) { return L.map(function (l) { return LANC.linha(l, comForma, !!busca); }).join(''); };
+  var nada = '<div class="lanc-g"><div class="lanc-vazio">Nenhum lançamento.</div></div>';
   LANC.grupos = [];
   if (cartao) {
-    var outros = tipo || cat || st;
-    list.innerHTML = LANC.faixa(cartao, bcos[cartao], t, per[cartao], outros) + LANC.avisoDepois(depois[cartao], mes) + LANC.avisoSemBanco(noMes) +
-      (filt.length ? '<div class="lanc-g">' + linhas(filt) + '</div>' : nada);
+    list.innerHTML = LANC.faixa(cartao, bcos[cartao], LANC.soma(filt), per[cartao], tipo || cat || st, ano, mes) + LANC.avisoDepois(depois[cartao], mes) + LANC.avisoSemBanco(noMes) +
+      (filt.length ? '<div class="lanc-g">' + LANC.tabela(filt, 'cat') + '</div>' : nada);
     return;
   }
-  if (!porForma) { list.innerHTML = filt.length ? '<div class="lanc-g">' + linhas(filt, true) + '</div>' : nada; return; }
-
-  var G = {};
+  var G = {}, m = busca ? 'Todos os meses' : MESES[mes];
   var grupo = function (l) {
-    var f = LANC.chave(l.forma), b = LANC.chave(l.inst), k = f + '|' + b;
-    return G[k] || (G[k] = { k: k, f: f, b: b, nome: LANC.nomeForma(l.forma) + (b ? ' · ' + bcos[b] : f === 'dinheiro' ? '' : ' · Sem banco'), L: [] });
+    var f = LANC.chave(l.forma), b = LANC.chave(l.inst), c = anCat(l), g;
+    if (porForma) g = { k: f + '|' + b, f: f, b: b, nome: LANC.nomeForma(l.forma) + (b ? ' · ' + bcos[b] : f === 'dinheiro' ? '' : ' · Sem banco'), ic: { credito: 'cartao', pix: 'troca', transferencia: 'troca', dinheiro: 'nota' }[f] || 'banco' };
+    else if (LANC.modo === 'cat') g = { k: 'c' + c, nome: c, ic: 'etiqueta' };
+    else if (LANC.modo === 'sit') g = l.status === 'Pago' ? { k: 'pago', nome: 'Pago', ic: 'certo', o: 2 } : { k: 'nao', nome: 'Não pago', ic: 'agenda', o: 1 };
+    else if (LANC.modo === 'valor') g = l.tipo === 'Entrada' ? { k: 'ent', nome: 'Entradas', ic: 'sobe', o: 2, sub: 'Do maior para o menor' } : { k: 'sai', nome: 'Saídas', ic: 'desce', o: 1, sub: 'Do maior para o menor' };
+    else g = { k: 'todos', nome: 'Todos os lançamentos', ic: 'lista', sub: 'Do mais novo para o mais antigo' };
+    g.k = LANC.modo + ':' + g.k; if (!G[g.k]) { g.L = []; G[g.k] = g; } return G[g.k];
   };
   filt.forEach(function (l) { grupo(l).L.push(l); });
-  Object.keys(depois).forEach(function (b) { grupo(depois[b][0]).depois = depois[b]; });
+  if (porForma) Object.keys(depois).forEach(function (b) { grupo(depois[b][0]).depois = depois[b]; });
+  if (LANC.modo === 'valor') Object.keys(G).forEach(function (k) { G[k].L.sort(function (a, b) { return vNum(b.valor) - vNum(a.valor); }); });
   LANC.grupos = Object.keys(G).map(function (k) { var g = G[k]; g.t = LANC.soma(g.L); return g; })
-    .sort(function (a, b) { return (b.f === 'credito') - (a.f === 'credito') || b.t.s - a.t.s || b.t.e - a.t.e; });
+    .sort(function (a, b) { return (a.o || 0) - (b.o || 0) || (b.f === 'credito') - (a.f === 'credito') || b.t.s - a.t.s || b.t.e - a.t.e; });
   if (!LANC.grupos.length) { list.innerHTML = nada; return; }
   list.innerHTML = LANC.grupos.map(function (g, i) {
-    var ab = g.k in LANC.abertos ? LANC.abertos[g.k] : i === 0, p = g.f === 'credito' && per[g.b];
-    return '<div class="lanc-g"><button type="button" class="lanc-gh" data-grupo="' + i + '" aria-expanded="' + ab + '"><span class="lanc-seta" aria-hidden="true"></span><span class="lanc-gn"><b>' + esc(g.nome) + '</b><small>' +
-      LANC.qtd(g.L.length) + (p ? ' · fatura ' + LANC.dia(p.de) + ' a ' + LANC.dia(p.ate) : '') + '</small></span><span class="lanc-gt">' +
-      (g.t.ne ? '<span class="lanc-e">+ ' + fmtCent(g.t.e) + '</span>' : '') + (g.t.ns || !g.t.ne ? '<span class="lanc-s">− ' + fmtCent(g.t.s) + '</span>' : '') + '</span></button>' +
-      (ab ? LANC.avisoDepois(g.depois, mes) + linhas(g.L) : '') + '</div>';
+    var ab = busca ? true : g.k in LANC.abertos ? LANC.abertos[g.k] : i < 2, p = g.f === 'credito' && per[g.b];
+    var fora = g.L.filter(LIGA.fora), vf = fora.reduce(function (s, l) { return s + (l.tipo === 'Saida' ? vNum(l.valor) : 0); }, 0);
+    return '<div class="lanc-g"><button type="button" class="lanc-gh" data-grupo="' + i + '" aria-expanded="' + ab + '"><span class="lanc-ic">' + FIN.ic(g.ic) + '</span><span class="lanc-gn"><b>' + esc(g.nome) + ' (' + g.L.length + ')</b><small>' +
+      (p ? 'Fatura de ' + LANC.dia(p.de) + ' a ' + LANC.dia(p.ate) : g.sub || m) + (g.t.ne && g.t.ns ? ' · entrou ' + fmtCent(g.t.e) : '') + (vf ? ' · ' + fmtCent(vf) + ' não é gasto' : '') + '</small></span>' +
+      '<strong class="' + (g.t.ns || !g.t.ne ? '' : 'lanc-e') + '">' + (g.t.ns || !g.t.ne ? fmtCent(g.t.s) : '+ ' + fmtCent(g.t.e)) + '</strong><span class="lanc-seta" aria-hidden="true">' + FIN.ic('baixo') + '</span></button>' +
+      (ab ? LANC.avisoDepois(g.depois, mes) + LANC.tabela(g.L, porForma ? 'cat' : 'forma', !!busca) : '') + '</div>';
   }).join('');
 };
-
-LANC.linha = function (l, comForma, comAno) {
-  var pos = l.tipo === 'Entrada', id = esc(l.id).replace(/"/g, '&quot;'), onde = [LANC.nomeForma(l.forma), l.inst].filter(Boolean).join(' · ');
-  return '<div class="lanc-i"><span class="lanc-d">' + LANC.dia(LANC.iso(l), comAno) + '</span><div class="lanc-n">' + esc(l.desc || 'Sem descrição') + (comForma ? '<small>' + esc(onde) + '</small>' : '') + '</div>' +
-    '<span class="lanc-c">' + esc(l.cat) + '</span><span class="lanc-st"><span class="badge ' + (l.status === 'Pago' ? 'bg' : l.status === 'Pendente' ? 'ba' : 'br') + '">' + esc(l.status) + '</span></span>' +
-    '<span class="lanc-v ' + (pos ? 'lanc-e' : 'lanc-s') + '">' + (pos ? '+ ' : '− ') + fmtCent(l.valor) + '</span><span class="lanc-b">' +
-    (l.status === 'Pendente' ? '<button type="button" class="btn btn-sm" data-id="' + id + '" data-action="pago">Marcar pago</button>' : '') +
-    '<button type="button" class="btn btn-sm" data-id="' + id + '" data-action="edit">Editar</button><button type="button" class="btn btn-d btn-sm" data-id="' + id + '" data-action="del" aria-label="Excluir">x</button></span></div>';
+// Totais iguais aos do Dashboard: sem o que foi guardado, sem pagamento de fatura e sem o que a Bruna escolheu tirar
+LANC.resumo = function (L, quando) {
+  var R = anResLista().lista, u = L.filter(function (l) { return !ehTransf(l) && R.indexOf(anCat(l)) < 0; }), t = LANC.soma(u), g = LIGA.mov(L.filter(LIGA.ehGuardado)), s = t.e - t.s;
+  var np = LANC.soma(u.filter(function (l) { return l.status === 'Pendente'; })).s;
+  $('lanc-res').innerHTML = '<span><small>Entradas</small><b class="lanc-e">' + fmtCent(t.e) + '</b></span><span><small>Saídas</small><b>' + fmtCent(t.s) + '</b></span>' + (g.guardou || g.tirou ? '<span><small>Guardado</small><b>' + (g.liq < 0 ? '− ' : '') + fmtCent(Math.abs(g.liq)) + '</b></span>' : '') +
+    '<span><small>Ainda não pago</small><b>' + fmtCent(np) + '</b></span><span class="tot"><small>Saldo · ' + esc(quando) + '</small><b>' + (s < 0 && !FIN.oculto ? '− ' : '') + fmtCent(Math.abs(s)) + '</b></span>';
 };
-LANC.faixa = function (chave, nome, t, p, outros) {
-  var f = LANC.fecha(chave), tot = t.s - t.e;
+LANC.tabela = function (L, col, comAno) {
+  return '<table class="tab lanc-t"><thead><tr><th>Data</th><th>Descrição</th><th class="esc">' + (col === 'cat' ? 'Categoria' : 'Forma') + '</th><th class="esc">Situação</th><th class="n">Valor</th></tr></thead><tbody>' + L.map(function (l) {
+    var pos = l.tipo === 'Entrada', id = LIGA.attr(l.id), ab = LANC.sel === l.id, onde = [LANC.nomeForma(l.forma), l.inst].filter(Boolean).join(' · ');
+    var st = '<span class="badge ' + (l.status === 'Pago' ? 'bg' : l.status === 'Pendente' ? 'ba' : 'br') + '">' + esc(l.status || 'Sem situação') + '</span>' + (LIGA.ehFatura(l) ? ' <span class="badge bb">Fatura</span>' : LIGA.ehInterna(l) ? ' <span class="badge bb">Entre bancos</span>' : LIGA.ehGuardado(l) ? ' <span class="badge bb">' + (pos ? 'Tirou' : 'Guardado') + '</span>' : '');
+    return '<tr data-linha="' + id + '" tabindex="0" aria-expanded="' + ab + '" class="' + (ab ? 'on' : '') + '"><td>' + LANC.dia(LANC.iso(l), comAno) + '</td><td><b>' + esc(l.desc || 'Sem descrição') + '</b></td><td class="esc">' + esc(col === 'cat' ? anCat(l) : onde) + '</td><td class="esc">' + st + '</td><td class="n' + (pos ? ' lanc-e' : '') + '">' + (pos ? '+ ' : '') + fmtCent(l.valor) + '</td></tr>' +
+      (ab ? '<tr class="det on"><td colspan="5"><div><span><small>Categoria</small>' + esc(anCat(l)) + '</span><span><small>Forma</small>' + esc(onde) + '</span><span>' + st + '</span><p>' + (l.status === 'Pendente' ? '<button type="button" class="btn btn-p btn-sm" data-id="' + id + '" data-action="pago">Marcar como pago</button>' : '') +
+        '<button type="button" class="btn btn-sm" data-id="' + id + '" data-action="edit">Editar</button><button type="button" class="btn btn-sm" data-id="' + id + '" data-action="del">Excluir</button></p></div></td></tr>' : '');
+  }).join('') + '</tbody></table>';
+};
+LANC.faixa = function (chave, nome, t, p, outros, ano, mes) {
+  var f = LANC.fecha(chave), tot = t.s - t.e, F = LIGA.fatura(chave, ano, mes), novo = F.ate >= LIGA.CORTE && F.n && !outros;
   return '<div class="lanc-fat"><div class="lanc-ft">' + (outros ? 'Total filtrado do ' : p ? 'Total da fatura do ' : 'Total do mês no ') + esc(nome) + '<div class="n">' + (tot < 0 && !FIN.oculto ? '− ' : '') + fmtCent(Math.abs(tot)) + '</div></div>' +
     '<div class="lanc-fi">Compras (' + t.ns + ')<b>' + fmtCent(t.s) + '</b></div><div class="lanc-fi">Estornos (' + t.ne + ')<b>' + (t.ne ? '− ' : '') + fmtCent(t.e) + '</b></div>' +
     (p ? '<div class="lanc-fi">Período<b>' + LANC.dia(p.de) + ' a ' + LANC.dia(p.ate) + '</b></div>' : '') +
+    (novo ? F.pago ? '<div class="lanc-fi">Situação<b>Paga</b></div>' : '<button type="button" class="btn btn-ouro" data-fat="' + ano + '|' + mes + '">' + (F.pagou ? 'Pagar o que falta' : 'Pagar fatura') + '</button>' : '') +
     '<button type="button" class="lanc-fd" data-fecha="1">' + (f ? 'Fecha dia ' + f + ' · mudar' : 'Informar o dia que a fatura fecha') + '</button></div>';
 };
 LANC.avisoDepois = function (L, mes) {
@@ -139,6 +152,7 @@ LANC.pedirDia = function () {
   var ov = $('m-fecha'); if (!ov) { ov = document.createElement('div'); ov.id = 'm-fecha'; ov.className = 'modal-ov'; ov.onclick = function (e) { if (e.target === ov) ov.classList.remove('open'); }; document.body.appendChild(ov); }
   ov.innerHTML = '<form class="modal" role="dialog" aria-label="Fechamento do cartão"><div style="font-size:16px;font-weight:600;margin-bottom:10px">Fechamento do ' + esc(nome) + '</div>' +
     '<div class="fg2"><label class="fl2" for="fecha-dia">Último dia de compra que entra na fatura</label><input type="number" inputmode="numeric" min="1" max="31" class="fi2" id="fecha-dia" value="' + (c && +c.fecha || '') + '" placeholder="Ex.: 20"></div>' +
+    '<div class="fg2"><label class="fl2" for="vence-dia">Dia em que a fatura vence</label><input type="number" inputmode="numeric" min="1" max="31" class="fi2" id="vence-dia" value="' + (c && +c.vence || '') + '" placeholder="Ex.: 27"></div>' +
     '<p style="font-size:13px;color:var(--ink3);line-height:1.5;margin:0 0 8px">As compras do dia seguinte em diante vão para a próxima fatura. Deixe vazio para somar o mês normal, do dia 1 ao último dia.</p>' +
     '<div id="fecha-err" role="alert" style="color:var(--red);font-size:13px;min-height:18px"></div><div style="display:flex;justify-content:flex-end;gap:8px"><button type="button" class="btn" data-cancelar>Cancelar</button><button class="btn btn-p">Salvar</button></div></form>';
   ov.classList.add('open'); $('fecha-dia').focus();
@@ -148,8 +162,10 @@ LANC.pedirDia = function () {
     e.preventDefault();
     var campo = $('fecha-dia'), n = campo.value === '' ? 0 : +campo.value, bt = this.querySelector('.btn-p');
     if (campo.validity.badInput || n % 1 || n < 0 || n > 31 || (n === 0 && campo.value !== '')) { $('fecha-err').textContent = 'Digite um dia de 1 a 31, ou deixe vazio.'; return; }
+    var cv = $('vence-dia'), nv = cv.value === '' ? 0 : +cv.value;
+    if (cv.validity.badInput || nv % 1 || nv < 0 || nv > 31) { $('fecha-err').textContent = 'O vencimento é um dia de 1 a 31, ou vazio.'; return; }
     bt.disabled = true;
-    var o = { nome: nome, chave: chave, fecha: n };
+    var o = { nome: nome, chave: chave, fecha: n, vence: nv };
     (c ? DB.update('cartoes', c.id, o) : DB.save('cartoes', o)).then(function (r) {
       bt.disabled = false;
       if (!r) { $('fecha-err').textContent = 'Não consegui salvar. Verifique a conexão.'; return; }
@@ -159,12 +175,15 @@ LANC.pedirDia = function () {
   };
 };
 
+LANC.abrirLinha = function (tr) { var id = tr.dataset.linha; LANC.sel = LANC.sel === id ? '' : id; renderLanc(); var n = [].find.call(document.querySelectorAll('[data-linha]'), function (x) { return x.dataset.linha === id; }); if (n) n.focus({ preventScroll: true }); };
+$('lanc-list').addEventListener('keydown', function (e) { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('[data-linha]')) { e.preventDefault(); LANC.abrirLinha(e.target); } });
 $('lanc-list').addEventListener('click', function (e) {
-  var b = e.target.closest('button'); if (!b) return;
+  var b = e.target.closest('button'), tr = e.target.closest('[data-linha]'); if (!b) { if (tr) LANC.abrirLinha(tr); return; }
   if (b.dataset.grupo) {
-    var g = LANC.grupos[+b.dataset.grupo]; LANC.abertos[g.k] = b.getAttribute('aria-expanded') !== 'true';
+    var g = LANC.grupos[+b.dataset.grupo]; if (!g) return; LANC.abertos[g.k] = b.getAttribute('aria-expanded') !== 'true';
     renderLanc(); var n = document.querySelector('[data-grupo="' + b.dataset.grupo + '"]'); if (n) n.focus();
   } else if (b.dataset.fecha) LANC.pedirDia();
+  else if (b.dataset.fat) { var q = b.dataset.fat.split('|'); LIGA.pagarFatura($('fl-banco').value.slice(1), +q[0], +q[1]); }
   else if (b.dataset.sembanco) { $('fl-forma').value = '=credito'; $('fl-banco').value = '='; renderLanc(); }
   else if (b.dataset.action === 'del') delLanc(b.dataset.id);
   else if (b.dataset.action === 'edit') abrirEditLanc(b.dataset.id);

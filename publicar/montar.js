@@ -1,9 +1,9 @@
 // Monta a pasta "site" do endereço próprio (orst-financas.web.app).
-// Usa o financas.html daqui e a base comum do orst-hub (pastas lado a lado). Não altera nenhum dos dois.
+// Usa o financas.html e a pasta publicar/base (cópia própria, separada do Hub em 31/12/2026). Não altera nenhum dos dois.
 // Uso: node publicar/montar.js   → depois publicar com o firebase-tools (ver CONTEXTO.md).
 const fs = require('fs'), path = require('path');
-const RAIZ = path.join(__dirname, '..'), HUB = path.join(RAIZ, '..', 'orst-hub'), SITE = path.join(RAIZ, 'site');
-const VERSAO = 'orst-financas-v5'; // sobe 1 a cada publicação
+const RAIZ = path.join(__dirname, '..'), HUB = path.join(__dirname, 'base'), SITE = path.join(RAIZ, 'site');
+const VERSAO = 'orst-financas-v6'; // sobe 1 a cada publicação
 
 // Troca obrigatória: se o texto não existir mais, para tudo em vez de publicar errado
 function troca(txt, de, para, nome) {
@@ -39,13 +39,21 @@ const NAV = (ativo) => `<nav class="mob-nav" id="mob-nav" aria-label="Menu">
 `;
 const trocarNav = (t, ativo) => { t = tirarEntre(t, '<div class="mob-nav" id="mob-nav">', '<div class="topbar">', 'menu de baixo'); return troca(t, '<div class="topbar">', NAV(ativo) + '  <div class="topbar">', 'topo'); };
 const BASE_TAG = '<script src="orst-base.js"></script>';
-const comExtras = t => troca(troca(t, BASE_TAG, BASE_TAG + '\n<script src="proprio-base.js"></script>', 'base'), '<link rel="stylesheet" href="orst-base.css">', '<link rel="stylesheet" href="orst-base.css">\n<link rel="stylesheet" href="proprio.css">', 'visual');
+const comExtras = t => troca(troca(t, BASE_TAG, BASE_TAG + '\n<script src="proprio-base.js"></script>\n<script src="proprio-visual.js"></script>', 'base'), '<link rel="stylesheet" href="orst-base.css">', '<link rel="stylesheet" href="orst-base.css">\n<link rel="stylesheet" href="proprio.css">', 'visual');
+// Sem desenhinhos: botões viram palavra e os enfeites saem
+const semEmoji = t => t.replace(/>✎</g, '>Editar<').replace(/>🔗</gu, '>Ligar<').replace(/'⚙'/g, "'Ajustar saldo'").replace(/✓ já/g, 'já').replace(/(btn-d[^>]*>)x<\/button>/g, '$1Excluir</button>').replace(/(?:&#128179;|[\u{1F300}-\u{1FAFF}✅⚠☁])\uFE0F? ?/gu, '');
+// Logo do Finanças no lugar da imagem da ORST Tecnologia
+const FONTES = 'family=Cormorant+Garamond:wght@500;600;700&family=DM+Sans:wght@400;500;600;700&family=Montserrat:wght@700&display=swap';
+const marca = t => troca(troca(t, /family=Cormorant\+Garamond[^"]*/, FONTES, 'fontes'), /<img class="tb-logo" src="data:[^"]*"/, '<img class="tb-logo" src="espiral.png" alt=""', 'logo do topo');
 const ler = (d, f) => fs.readFileSync(path.join(d, f), 'utf8').replace(/\r\n/g, '\n');
 const gravar = (f, t) => fs.writeFileSync(path.join(SITE, f), t);
 
 fs.rmSync(SITE, { recursive: true, force: true }); fs.mkdirSync(SITE);
-const COMUNS = ['orst-base.css', 'orst-base.js', 'orst-firebase.js', 'orst-teste.js', 'orst-telemetria.js', 'orst-avisos.js', 'orst-instalar.js', 'icon-192.png', 'icon-512.png', 'icon-192-teste.png', 'icon-512-teste.png'];
+const COMUNS = ['orst-base.css', 'orst-base.js', 'orst-firebase.js', 'orst-teste.js', 'orst-telemetria.js', 'orst-avisos.js', 'orst-instalar.js', 'icon-192-teste.png', 'icon-512-teste.png'];
+// O login só responde depois que a página inteira carregou. Sem isso, internet lenta abria a tela pela metade
+const baseJs = () => troca(ler(HUB, 'orst-base.js'), 'auth.onAuthStateChanged(function(user) {', "(function (f) { if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', function () { auth.onAuthStateChanged(f); }); else auth.onAuthStateChanged(f); })(function(user) {", 'espera da página');
 COMUNS.forEach(f => fs.copyFileSync(path.join(HUB, f), path.join(SITE, f)));
+gravar('orst-base.js', baseJs());
 // Ícone próprio, com "FINANÇAS" escrito
 ['icon-192.png', 'icon-512.png'].forEach(f => fs.copyFileSync(path.join(__dirname, 'icones', f), path.join(SITE, f)));
 
@@ -60,7 +68,7 @@ bk = troca(bk, "'metas-vida', 'orcamento']", "'metas-vida', 'orcamento', 'cartoe
 // Lembrete do Google Drive: só para a administradora, e acima do menu do celular
 bk = troca(bk, "if (!(w.G && w.G.user)) return false;\n    var ult", "if (!(w.G && w.G.user) || w.G.role !== 'admin') return false;\n    var ult", 'lembrete');
 bk = troca(bk, 'right:16px;bottom:16px;', 'right:16px;bottom:calc(100px + env(safe-area-inset-bottom,0px));', 'lugar do lembrete');
-bk = bk.replace(/na sua conta no Hub/g, 'na sua conta');
+bk = semEmoji(bk.replace(/na sua conta no Hub/g, 'na sua conta'));
 gravar('orst-backup.js', bk);
 
 // Finanças: ganha a cópia automática semanal, que antes só rodava na tela inicial do Hub
@@ -68,12 +76,15 @@ const INSTALAR = `<script>window.ORST_INSTALAR={nome:'ORST Finanças',icone:'ico
 let fin = menus(ler(RAIZ, 'financas.html'));
 fin = comExtras(trocarNav(fin, true));
 fin = troca(fin, 'https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.js', 'chart.umd.js', 'gráficos');
-fin = tirarEntre(fin, '<div class="g4">\n                <div class="mc"><div class="mc-l">Entradas</div><div class="mc-v g" id="fd-ent">', '<div id="fx-banner"></div>', 'quadros do painel');
-fin = troca(fin, '<div id="fx-banner"></div>', `<div class="fin-saldo"><div class="fin-lin"><span class="r" id="fin-mes"></span><button type="button" class="fin-olho" onclick="FIN.olho()">${svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="risco" d="M4 20 20 4"/>')}</button></div>
-                <div class="r">Saldo do mês</div><div id="fd-sal">R$ 0,00</div>
-                <div class="fin-lin"><div><div class="r">Entradas</div><div class="v" id="fd-ent">R$ 0,00</div></div><div><div class="r">Saídas</div><div class="v" id="fd-sai">R$ 0,00</div></div><div><div class="r">Parcelas pendentes</div><div class="v" id="fd-par">R$ 0,00</div></div></div></div>
-              <div id="fin-vence"></div>
-              <div id="fx-banner"></div>`, 'saldo');
+const OLHO = `<button type="button" class="fin-olho" onclick="FIN.olho()">${svg('<path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="risco" d="M4 20 20 4"/>')}</button>`;
+fin = troca(fin, '<div id="fx-banner"></div>', '<div id="fin-prev"></div>\n              <div id="fin-vence"></div>\n              <div id="fx-banner"></div>', 'avisos do painel');
+fin = troca(fin, '<select id="month-sel"', OLHO + '\n            <select id="month-sel"', 'olho');
+const LEG = '<div class="lg"><span><i></i>Entradas</span><span><i></i>Saídas</span></div>';
+fin = troca(fin, '<div style="height:180px"><canvas id="lineChart"></canvas></div>', LEG + '<div class="gr"><canvas id="lineChart" role="img" aria-label="Entradas e saídas de cada mês"></canvas></div>', 'gráfico de linha');
+fin = troca(fin, '<div style="height:240px"><canvas id="anualChart"></canvas></div>', LEG + '<div class="gr"><canvas id="anualChart" role="img" aria-label="Entradas e saídas de cada mês"></canvas></div><details><summary>Ver em números</summary><div id="an-num"></div></details>', 'gráfico de barras');
+fin = troca(fin, 'Entradas vs Saídas', 'Entradas e saídas', 'título das barras');
+fin = troca(fin, /<div style="display:flex;align-items:center;gap:12px;">\s*<div style="height:140px;width:140px;flex-shrink:0"><canvas id="pieChart">/, '<div class="ro"><div><canvas id="pieChart" role="img" aria-label="Gastos por categoria">', 'rosca');
+fin = troca(fin, '<div class="panel"><div class="ph"><div class="pt">🔍 Conferência do mês</div>', '<div id="fin-avalia"></div>\n              <div class="panel"><div class="ph"><div class="pt">🔍 Conferência do mês</div>', 'avaliação');
 [['ent', 'ent'], ['sai', 'sai'], ['sal', 'ent-sai'], ['par', 'parcMes']].forEach(([id, v]) => { fin = troca(fin, `$('fd-${id}').textContent = fmt(${v});`, `$('fd-${id}').textContent = fmtCent(${v});`, 'centavos ' + id); });
 // Conserto: Patrimônio vazio travava ao abrir, porque estas funções não devolviam a espera da leitura
 fin = troca(fin, "  Promise.all([DB.getAll('ativos'), DB.getAll('passivos')])", "  return Promise.all([DB.getAll('ativos'), DB.getAll('passivos')])", 'patrimônio');
@@ -82,9 +93,15 @@ fin = troca(fin, "  Promise.all([DB.getAll('ativos'), DB.getAll('passivos')])", 
 const SEL = (id, t) => `<select class="fsel" style="width:auto;font-size:12px;" id="${id}" aria-label="${t}"><option value="">${t}</option></select>\n                `;
 fin = troca(fin, '<select class="fsel" style="width:auto;font-size:12px;" id="fl-tipo">', SEL('fl-forma', 'Todas as formas') + SEL('fl-banco', 'Todos os bancos') + '<select class="fsel" style="width:auto;font-size:12px;" id="fl-tipo">', 'filtros de lançamentos');
 fin = troca(fin, /<div class="panel">\s*<div class="ph"><div class="pt">Transacoes<\/div><span id="lanc-cnt"[^>]*><\/span><\/div>\s*<div class="txl" id="lanc-list"><\/div>\s*<\/div>/,
-  '<div class="lanc-topo"><div id="lanc-modo" role="group" aria-label="Organizar"><button type="button" data-modo="forma">Por forma</button><button type="button" data-modo="data">Por data</button></div><span id="lanc-cnt"></span></div>\n              <div class="txl" id="lanc-list"></div>', 'lista de lançamentos');
+  '<div id="lanc-res"></div>\n              <div class="lanc-topo"><span>Organizar por</span><div id="lanc-modo" role="group" aria-label="Organizar por">' + [['forma', 'Forma'], ['cat', 'Categoria'], ['sit', 'Situação'], ['valor', 'Valor'], ['data', 'Data']].map(([k, n]) => `<button type="button" data-modo="${k}">${n}</button>`).join('') + '</div><span id="lanc-cnt"></span><button type="button" class="link" onclick="LIGA.importar()">Importar extrato</button></div>\n              <div class="txl" id="lanc-list"></div>', 'lista de lançamentos');
+// Data de hoje pelo relógio do Brasil: à noite o horário mundial já é amanhã
+fin = fin.replace(/new Date\(\)\.toISOString\(\)\.slice\(0,10\)/g, 'hojeStr');
+// Textos: acentos, datas no formato brasileiro e botões com palavra
+[["Venc: '+(a.venc||'-')+'", "Vence em '+(a.venc?isoToDisplay(a.venc):'-')+'", 'data a pagar'], ["' - Venc: '+r.venc+diasVenc", "' · Vence em '+isoToDisplay(r.venc)+diasVenc", 'data a receber'], ["bD.textContent='x'", "bD.textContent='Excluir'", 'excluir conta'], ["'f-formas':'Por Forma de Pagamento'", "'f-formas':'Por forma de pagamento'", 'título forma'], ['Entrada e Saida', 'Entrada e saída', 'filtro forma'], ["bd.count+' lancamentos", "bd.count+(bd.count===1?' lançamento':' lançamentos')+'", 'contagem banco'], ["fd.count+' lanc.", "fd.count+(fd.count===1?' lançamento':' lançamentos')+'", 'contagem forma']].forEach(([a, b, n]) => { fin = troca(fin, a, b, n); });
+fin = fin.replace(/>Padrao</g, '>Padrão<').replace(/'Padrao'/g, "'Padrão'").replace(/>Custom</g, '>Criada por você<').replace(/\/mes\b/g, '/mês').replace(/'Excluido\.'/g, "'Excluído.'");
+fin = marca(semEmoji(fin));
 const fimFin = fin.lastIndexOf('</body>');
-fin = fin.slice(0, fimFin) + '<script src="proprio-lanc.js"></script>\n<script src="proprio.js"></script>\n<script src="orst-backup.js"></script>\n' + INSTALAR + fin.slice(fimFin);
+fin = fin.slice(0, fimFin) + '<script src="proprio-lanc.js"></script>\n<script src="proprio-liga.js"></script>\n<script src="proprio-avalia.js"></script>\n<script src="proprio-transf.js"></script>\n<script src="proprio.js"></script>\n<script src="proprio-tela.js"></script>\n<script src="orst-backup.js"></script>\n' + INSTALAR + fin.slice(fimFin);
 gravar('financas.html', fin);
 
 // Entrada: login e perfil do Hub, sem a tela de cartões
@@ -107,7 +124,8 @@ ini = troca(ini, "nome:'ORST Hub'", "ocultarEm:['/','/index.html'],nome:'ORST Fi
 ini = troca(ini, '<script src="orst-guia.js" defer></script>\n', '', 'guia do Hub');
 ini = troca(ini, /<link rel="icon"[^>]*>/, '<link rel="icon" type="image/png" href="icon-192.png">', 'ícone da aba');
 ini = troca(ini, /<link rel="apple-touch-icon"[^>]*>/, '<link rel="apple-touch-icon" href="icon-192.png">', 'ícone do iPhone');
-gravar('index.html', ini);
+ini = troca(ini, /<img class="ll-logo"[^>]*>\s*<div class="ll-tag">[\s\S]*?<\/div>/, '<img src="espiral.png" alt="">\n    <div class="ll-nome">ORST<span>FINANÇAS</span></div><p class="ll-frase">Suas contas em ordem, todo mês.</p>', 'logo do login');
+gravar('index.html', marca(semEmoji(ini)));
 
 gravar('vendas.html', ler(HUB, 'vendas.html').replace(/Acessar o Hub/g, 'Acessar o Finanças').replace('<title>ORST Hub', '<title>ORST Finanças'));
 

@@ -3,8 +3,7 @@
 FIN.oculto = FIN.ler('orst_fin_oculto') === '1';
 
 // ---------- Esconder valores ----------
-var _fmtReal = fmt;
-fmt = function (v) { return FIN.oculto ? 'R$ ••••' : _fmtReal(v); };
+fmt = function (v) { var n = vNum(v); return (n < 0 && !FIN.oculto ? '− ' : '') + fmtCent(Math.abs(n)); };   // cada centavo, em todas as telas
 function fmtCent(v) { return FIN.oculto ? 'R$ ••••' : 'R$ ' + vNum(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 FIN.olho = function () {
   FIN.oculto = !FIN.oculto; FIN.gravar('orst_fin_oculto', FIN.oculto ? '1' : null);
@@ -73,9 +72,6 @@ FIN.voltou = function () {
 };
 
 (function () {
-  // No menu lateral do celular, o caminho para o perfil e o backup
-  var fechar = document.querySelector('#mob-drawer-fin .mob-sidebar-close');
-  if (fechar) fechar.insertAdjacentHTML('afterend', '<div class="sb-g"><div class="sb-i" onclick="goSis(\'perfil\')"><span class="sb-ic">&#9711;</span><span>Meu perfil e backup</span></div></div>');
   FIN.pintarOlho(); FIN.pintar();
   if (FIN.ancora === 'sair') aoEntrar = function () { pegarAncora(); doLogout().then(function () { if (!_saindo) location.replace('index.html#perfil'); }); };
   if (FIN.ancora === 'menu') { var _e = aoEntrar; aoEntrar = function () { _e(); setTimeout(FIN.menu, 600); }; }
