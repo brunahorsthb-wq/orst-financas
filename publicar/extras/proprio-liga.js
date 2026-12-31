@@ -167,12 +167,17 @@ var _ligaContas = renderContas; renderContas = function () {
 // ---------- A pagar ----------
 LIGA.RXF = /fatura|cart[aã]o/i;
 LIGA.cartaoDe = function (t, inst) { var n = LANC.chave(t), C = LIGA.cartoes(); return C.find(function (c) { return n.indexOf(c.chave) >= 0; }) || C.find(function (c) { return inst && LANC.chave(inst) === c.chave; }) || null; };
+// Aviso nas janelas de pagar e receber: já existe lançamento parecido no mês do vencimento ou neste?
+LIGA.parece = function (tipo, x) {
+  var ms = [String(x.venc || '').slice(0, 7), hojeStr.slice(0, 7)], p = fxParecido({ tipo: tipo, desc: x.desc, valor: vNum(x.valor), cat: '' }, lancamentos.filter(function (l) { return ms.indexOf(String(l.data || '').slice(0, 7)) >= 0; }));
+  return p ? '<br><b class="liga-av2">Parece já lançado: “' + esc(p.desc) + '”, ' + fmtCent(vNum(p.valor)) + ' em ' + LANC.dia(LANC.iso(p)) + '. Se for este, use “Já lancei”.</b>' : '';
+};
 pagarConta = function (id) {
   var a = apagar.find(function (x) { return x.id === id; }); if (!a) return;
   var o = 'apagar:' + a.id, marcar = function () { return DB.update('apagar', id, { status: 'Pago' }).then(function (ok) { if (ok) a.status = 'Pago'; renderApagar(); return ok; }); };
   if (LIGA.deOrigem(o)) { marcar(); return; }
   var g = FIN.palpite(a.desc) || {}, c = LIGA.RXF.test(a.desc || '') ? LIGA.cartaoDe(a.desc) : null;
-  LIGA.form({ titulo: 'Pagar: ' + (a.desc || 'conta'), texto: 'Vira um lançamento e baixa o saldo da conta escolhida.', botao: 'Pagar e lançar', outro: 'Já lancei: só marcar como paga', aoOutro: marcar,
+  LIGA.form({ titulo: 'Pagar: ' + (a.desc || 'conta'), texto: 'Vira um lançamento e baixa o saldo da conta escolhida.' + LIGA.parece('Saida', a), botao: 'Pagar e lançar', outro: 'Já lancei: só marcar como paga', aoOutro: marcar,
     campos: [{ id: 'v', rot: 'Valor (R$)', tipo: 'valor', valor: vNum(a.valor) }, { id: 'd', rot: 'Data', tipo: 'data', valor: hojeStr }, { id: 'i', rot: 'Conta que pagou', ops: LIGA.opInst(g.inst), valor: g.inst || '' }, { id: 'f', rot: 'Forma', ops: LIGA.FORMAS, valor: LIGA.credito(g) ? 'Pix' : g.forma || 'Pix' },
       { id: 'c', rot: 'Categoria', ops: LIGA.opCat(a.cat || g.cat, 'Saida'), valor: a.cat || g.cat || '' }, { id: 'k', rot: 'É fatura de cartão?', ops: [['', 'Não']].concat(LIGA.cartoes().map(function (x) { return [x.chave, 'Sim, ' + x.nome]; })), valor: c ? c.chave : '' }],
     mudou: function (r) { $('lg-c').disabled = !!r.k; $('lg-nota').textContent = r.k ? 'As compras do cartão já contaram uma a uma. O pagamento não conta como gasto de novo.' : ''; } },
@@ -190,7 +195,7 @@ marcarRecebido = function (id) {
   var x = receber.find(function (q) { return q.id === id; }); if (!x) return;
   var o = 'receber:' + x.id, marcar = function () { return DB.update('receber', id, { status: 'Recebido' }).then(function (ok) { if (ok) x.status = 'Recebido'; renderReceber(); return ok; }); };
   if (LIGA.deOrigem(o)) { marcar(); return; }
-  LIGA.form({ titulo: 'Receber: ' + (x.desc || 'conta'), texto: 'Vira uma entrada e soma no saldo da conta escolhida.', botao: 'Receber e lançar', outro: 'Já lancei: só marcar como recebida', aoOutro: marcar,
+  LIGA.form({ titulo: 'Receber: ' + (x.desc || 'conta'), texto: 'Vira uma entrada e soma no saldo da conta escolhida.' + LIGA.parece('Entrada', x), botao: 'Receber e lançar', outro: 'Já lancei: só marcar como recebida', aoOutro: marcar,
     campos: [{ id: 'v', rot: 'Valor (R$)', tipo: 'valor', valor: vNum(x.valor) }, { id: 'd', rot: 'Data', tipo: 'data', valor: hojeStr }, { id: 'i', rot: 'Conta que recebeu', ops: LIGA.opInst(), valor: '' }, { id: 'f', rot: 'Forma', ops: LIGA.FORMAS, valor: 'Pix' }, { id: 'c', rot: 'Categoria', ops: LIGA.opCat(x.cat || 'Receita', 'Entrada'), valor: x.cat || 'Receita', larga: true }] },
   function (r) {
     if (r.v <= 0) return 'Digite o valor.'; if (!r.i) return 'Escolha a conta que recebeu.';

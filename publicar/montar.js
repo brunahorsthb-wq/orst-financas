@@ -3,7 +3,7 @@
 // Uso: node publicar/montar.js   → depois publicar com o firebase-tools (ver CONTEXTO.md).
 const fs = require('fs'), path = require('path');
 const RAIZ = path.join(__dirname, '..'), HUB = path.join(__dirname, 'base'), SITE = path.join(RAIZ, 'site');
-const VERSAO = 'orst-financas-v6'; // sobe 1 a cada publicação
+const VERSAO = 'orst-financas-v7'; // sobe 1 a cada publicação
 
 // Troca obrigatória: se o texto não existir mais, para tudo em vez de publicar errado
 function troca(txt, de, para, nome) {
@@ -101,7 +101,9 @@ fin = fin.replace(/new Date\(\)\.toISOString\(\)\.slice\(0,10\)/g, 'hojeStr');
 fin = fin.replace(/>Padrao</g, '>Padrão<').replace(/'Padrao'/g, "'Padrão'").replace(/>Custom</g, '>Criada por você<').replace(/\/mes\b/g, '/mês').replace(/'Excluido\.'/g, "'Excluído.'");
 fin = marca(semEmoji(fin));
 const fimFin = fin.lastIndexOf('</body>');
-fin = fin.slice(0, fimFin) + '<script src="proprio-lanc.js"></script>\n<script src="proprio-liga.js"></script>\n<script src="proprio-avalia.js"></script>\n<script src="proprio-transf.js"></script>\n<script src="proprio.js"></script>\n<script src="proprio-tela.js"></script>\n<script src="orst-backup.js"></script>\n' + INSTALAR + fin.slice(fimFin);
+fin = fin.slice(0, fimFin) + '<script src="proprio-lanc.js"></script>\n<script src="proprio-liga.js"></script>\n<script src="proprio-avalia.js"></script>\n<script src="proprio-transf.js"></script>\n<script src="proprio-fixos.js"></script>\n<script src="proprio-anual.js"></script>\n<script src="proprio.js"></script>\n<script src="proprio-tela.js"></script>\n<script src="orst-backup.js"></script>\n' + INSTALAR + fin.slice(fimFin);
+// A tela "Lançar o mês" virou "Fixos do mês"
+fin = fin.replace('Criados pelo “Lançar o mês”', 'Ligados a fixos e contas').replace('Fixos, parcelas e contas a pagar lançados pela tela Lançar o mês.', 'Fixos, parcelas e contas que viraram lançamento.').replace('>Lançar o mês</button>', '>Ver fixos</button>').split('Lançar o mês').join('Fixos do mês');
 gravar('financas.html', fin);
 
 // Entrada: login e perfil do Hub, sem a tela de cartões
